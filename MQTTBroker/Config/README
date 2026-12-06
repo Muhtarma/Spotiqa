@@ -1,0 +1,24 @@
+Mosquitto MQTT broker running on WSL
+- NO SECURITY IMPLEMENTED YET
+
+SET UP:
+sudo apt update
+sudo apt install mosquitto mosquitto-clients -y
+
+START:
+sudo service mosquitto start
+
+TO TEST:
+In one terminal subscribe to the topic that the Pi publishes to:
+mosquitto_sub -h localhost -t "KTH/BuildingA/Room1/1/sensordata"
+
+- Messages from the Pi will show up here:
+
+In one terminal publish message to the subscribed topic of the Pi:
+
+mosquitto_pub -h localhost -t "KTH/BuildingA/Room1/1/commands" -m "ping"
+
+- The Pi should call the code defined in interpret_command() (mqtt.message_handler)
+
+
+

@@ -1,0 +1,1 @@
+"""Handles Wifi connectivity for the device"""

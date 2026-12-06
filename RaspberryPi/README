@@ -1,0 +1,47 @@
+CURRENT STATE 2026-04-26:
+
+!!! TEMPERATURE.PY = MOCK DATA, TO TEST REAL SENSORS --> BRANCH DHT11-SENSOR !!!!!!!
+
+
+The IoT device can now connect to the MQTT broker and sends mock data from the sensors continously.
+The data is sent as JSON.
+The message handler now handles all the messages sent to the mqtt broker, the mqtt client only handles callbacks/connectivity, no logic.
+TOPICS/DEVICE INFO are now hardcoded as the code will run locally on the device (adding more than 1 device is impossible either way).
+Device can now react to commands and perform actions (MessageHandler.interpret_command())
+
+
+TODO:
+- Implement real sensor readings (prob. micropython) to /sensor
+- Wifi-Connectivity
+- CV: interpret camera --> number of people in area
+
+config.py:
+Each device will have its own config file containing the data for
+- Connection to wifi
+- Connection to the mqtt broker
+- Device information
+
+main.py:
+- Creates connection to mqtt broker
+- Continously sends sensor data to the mqtt broker
+
+mqtt/:
+mqtt_client.py : The MQTT client for the RaspberryPi
+message_handler.py : Responsible for sending messages using the mqtt client and interpreting incoming commands to the device
+
+
+network/
+Handles connectivity to the WiFi Access Point
+
+sensors/
+Handles reading of the devices sensors
+- sound         (ONLY MOCK AS OF NOW)
+- temperature   (ONLY MOCK AS OF NOW)
+- camera        (NOT STARTED)
+
+actions/
+The outputs of the device
+
+computer_vision/
+Reads the camera and interprets the picture
+
