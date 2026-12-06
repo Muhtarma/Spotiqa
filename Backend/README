@@ -1,0 +1,136 @@
+EMAIL NOTIFICATIONS (2026-05-05):
+
+When sensor MQTT-data carries an "availableSeats" field, the backend will email any user who has an active notification subscription for that floor. Subscriptions are created from the frontend (info-page bell icon, or favorites sidebar toggle) and stored in Firestore at spotiqa/{userId}.notificationSubscriptions.
+
+The trigger is one-shot: once an email is queued, the subscription is auto-disabled and the user must re-enable it for a new alert.
+
+Email delivery uses the Firebase "Trigger Email" Extension. The backend writes a doc to the `mail/` collection; the extension picks it up and sends via configured SMTP.
+
+SETUP REQUIRED before notifications work:
+1. In Firebase Console, upgrade the project to Blaze plan (extensions require it).
+2. Install the "Trigger Email from Firestore" extension. Configure SMTP creds (Gmail app password, SendGrid API key, etc) and set the collection name to "mail".
+3. Generate a service account key (Project settings -> Service accounts -> Generate new private key). Save the JSON file as `Backend/serviceAccountKey.json` (it's gitignored). Alternatively set env var `GOOGLE_APPLICATION_CREDENTIALS` to its path.
+4. Firestore security rules: ensure users can only read/write their own `spotiqa/{uid}` doc. The `mail/` collection should be admin-only (no client writes).
+5. Update Backend/constants/floorMapping.js whenever a new sensor is deployed to map its MQTT topic to a (buildingValue, floorName).
+6. Add `availableSeats` to the sensor's MQTT JSON payload (RaspberryPi/mqtt/message_handler.py). The backend tolerates payloads without this field.
+
+Health check: GET http://localhost:3000/api/_health/notifications shows the in-memory subscription index.
+
+End-to-end test:
+  mosquitto_pub -h <broker> -p 8883 -u Spotiqa -P SpotiqaPi4 \
+    -t "KTH/BuildingA/Room1/1/sensordata" \
+    -m '{"sensor_id":1,"temperature":22,"decibel":40,"time":1234,"availableSeats":5}'
+
+If the user subscribed with threshold <= 5, a doc should appear in Firestore `mail/` and the user's subscription should flip to enabled:false.
+
+NEW/MODIFIED FILES:
+  Backend/firebase.js              - admin SDK init from serviceAccountKey.json
+  Backend/notification_service.js  - core logic, listens to Firestore, queues mail
+  Backend/constants/floorMapping.js - maps MQTT topic to (buildingValue, floorName)
+  Backend/mqtt_client.js           - calls evaluateAndNotify on availableSeats
+  Backend/server.js                - starts subscription listener + health route
+
+------------------------------------------------------------------------
+
+IMPORTANT GENERAL CHANGES (2026-04-17- 11:03):
+
+server only subscribes to the UNI topic "KTH", it uses a searching algorithm to find the othe published sensors that now publishes on their own topic that starts with UNI: "KTH", making it possible find and use the wildcard KTH/#. You can now get all topics data from writing "curl http://localhost:3000/api/KTH" or specify "curl http://localhost:3000/api/KTH/building/room/index". The following files has been changed: api.js, config.js, mqtt_client.js, state.js, config.py, mqtt_client.py, main.py. The two auto files package-lock.json and package.json has been added for json compatability. For any questions please message me - Sebastian Strömberg.
+
+All previous old files are saved on my machine in case something important is removed, notify me if you want something back or changed. READ THE BOTTOM OF THE FILE FOR INDIVIDUAL FILE CHANGES (JS), the PY changes are in RasberryPi/README. 
+
+PS: Change the broker IP to your own mosquitto IP or the broker will not work!
+
+
+TEST API AND DATA CHAIN ------------------------------------------------------------------------
+
+To start server:
+node server.js
+
+In another terminal:
+OLD: "curl http://localhost:3000/api/message"
+
+NEW CHANGE: curl http://localhost:3000/api/KTH/building/room/index will give you the values:
+
+sensor_id: X,
+temperature: X,
+humidity: X,
+timestamp: X,
+last_updated: X,
+
+fake sensors are only avialable for now, for the placeholders use "building1" or "building2" and "room1" or "room2" with index "1" or "2". Sending a request for http://localhost:3000/api/KTH or http://localhost:3000/api/KTH/building will also work. The data is stored in state, so there even if there is no new data for hours as long as the server is up it will send its last collected data.
+END ------------------------------------------------------------------------------
+
+Returns:
+StatusCode        : 200
+StatusDescription : OK
+Content           : {"BuildingA":{"Room1":{"1":{"sensor_id":1,"temperature":22.4,"airQuality":45.1,"Availabiliy":40,"timestamp":1776416771.90046,"last_ updated":"2026-04-17T09:06:11.902Z"}}},"BuildingB":{"Room2":{"2":{"se...
+RawContent        : HTTP/1.1 200 OK
+                    Access-Control-Allow-Origin: *
+                    Connection: keep-alive
+                    Keep-Alive: timeout=5
+                    Content-Length: 341
+                    Content-Type: application/json; charset=utf-8
+                    Date: Fri, 17 Apr 2026 09:06:13 GMT...
+Forms             : {}
+Headers           : {[Access-Control-Allow-Origin, *], [Connection, keep-alive], [Keep-Alive, timeout=5], [Content-Length, 341]...}
+Images            : {}
+InputFields       : {}
+Links             : {}
+ParsedHtml        : mshtml.HTMLDocumentClass
+RawContentLength  : 341
+
+
+POST ------
+To test publishing data chain:
+
+In one terminal:
+Start RaspberryPi/main.py
+
+In one terminal:
+node server.js
+
+In one terminal (powershell, WSL funkar med curl):
+Invoke-RestMethod -Uri "http://localhost:3000/api/KTH/BuildingA/Room1/1/command" `
+-Method POST `
+-ContentType "application/json" `
+-Body '{"value": "test-message"}'
+
+Returns:
+status value         
+------ -----         
+sent   test message
+
+--> terminalen du skicka ifrån bör visa: sent   KTH/BuildingA/Room1/1/commands @{value=test}
+--> server.js bör skriva ut: Published to KTH/BuildingA/Room1/1/commands: {"value":"test"}
+--> main.py skriver inte ut något för tillfället.
+
+
+STATE:
+Sparar den senasta samlade datan från sensorerna.
+
+MQTT:
+Hanterar all mqtt funktionalitet
+
+MODEL:
+Logik för hela backend, tex beräkning av occupancy percentage, vilka platser som är lediga etc
+
+API:
+Endpoints för frontend att hämta data från
+
+SERVER:
+
+INDIVIDUAL FILE CHANGES (2026-04-17- 11:03):
+
+config.js
+Uses a wildcard SUBSCRIBE_TOPIC = KTH/# so the backend automatically receives messages from every sensor under KTH regardless of building, room, or sensor ID. No backend config changes are needed when a new sensor is added.
+
+state.js:
+ Maintains a nested object state[uni][building][room][sensor_id] and exposes four query functions — getSensor, getRoom, getBuilding, getUni — so the API can look up data at any level of the hierarchy. Every incoming MQTT message gets stored here via setState().
+
+
+mqtt_client.js:
+On every incoming message it splits the topic string into segments, parses the JSON payload, and calls setState() to store it under the right path. publish_message now takes an explicit topic argument so it can target any sensor's command topic dynamically. Non-JSON payloads are caught and skipped with a warning instead of crashing.
+
+api.js:
+Has four dynamic GET routes that query state at different levels of the hierarchy (/uni, /uni/building, /uni/building/room, /uni/building/room/sensor), plus a POST route to send commands to a specific sensor. All routes return 404 with a descriptive error if the path doesn't exist in state yet.
+
