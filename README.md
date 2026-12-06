@@ -1,5 +1,7 @@
 # Spotiqa: Campus Study Space Optimization
 
+Spotiqa was developed as a collaborative group project for **Course II1302 (VT26)** by **Group 12**. The team was structured into two primary sub-teams operating under an Agile Scrum framework across four development sprints:
+
 > **Live Demo:** [spotiqa.web.app](https://spotiqa.web.app/#/auth)
 
 Spotiqa is a prototype Internet of Things (IoT) device and web platform designed to address occupancy and capacity inefficiencies at educational institutions like KTH. By combining real-time camera based people tracking, environmental sensing, and an interactive web dashboard, Spotiqa helps students quickly locate available study spaces while providing administrators with actionable occupancy insights.
